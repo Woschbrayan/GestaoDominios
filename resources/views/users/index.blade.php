@@ -1,64 +1,29 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gerenciamento de Usuários</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="{{ asset('css/pages/usuarios.css') }}">
-</head>
-<body>
-    <div class="container mt-4">
-        <h2 class="text-center mb-4">Gerenciamento de Usuários</h2>
+<x-app-layout :title="__('Users')">
+    <x-slot:actions>
+        <a class="btn btn-primary" href="{{ route('users.create') }}"><x-icon name="plus" /> {{ __('New user') }}</a>
+    </x-slot:actions>
 
-        <div class="d-flex justify-content-between mb-3">
-            <a href="/users/create" class="btn btn-success">Adicionar Novo Usuário</a>
-            <form method="GET" action="/users" class="d-flex">
-                <input type="text" name="search" class="form-control me-2" placeholder="Pesquisar usuários..." value="{{ request('search') }}">
-                <button type="submit" class="btn btn-primary">Pesquisar</button>
-            </form>
-        </div>
+    <x-search :label="__('Name or email')" :value="$search" />
 
-        @if(session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-
-        <div class="table-responsive">
-            <table class="table table-hover table-striped">
-                <thead class="table-dark">
-                    <tr>
-                       
-                        <th>Nome</th>
-                        <th>Email</th>
-                        <th>Data de Cadastro</th>
-                        <th class="text-center">Ações</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($users as $user)
-                        <tr>
-                          
-                            <td>{{ $user->name }}</td>
-                            <td>{{ $user->email }}</td>
-                            <td>{{ $user->created_at->format('d/m/Y') }}</td>
-                            <td class="text-center">
-                                <a href="/users/{{ $user->id }}/edit" class="btn btn-primary btn-sm">Editar</a>
-                                <form action="/users/{{ $user->id }}" method="POST" class="d-inline">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Tem certeza que deseja excluir?')">Excluir</button>
-                                </form>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-
-        <div class="d-flex justify-content-center mt-4">
-            {{ $users->links('pagination::bootstrap-5') }}
-        </div>
+    <div class="panel">
+        @forelse ($users as $user)
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-4 py-4 last:border-0 sm:px-6">
+                <div class="min-w-0">
+                    <p class="break-words font-semibold">{{ $user->name }}</p>
+                    <p class="break-all text-sm text-stone-600">{{ $user->email }} · {{ $user->is_admin ? __('Administrator') : __('Operator') }}</p>
+                </div>
+                <div class="flex gap-2">
+                    <a class="btn btn-secondary" href="{{ route('users.edit', $user) }}" aria-label="{{ __('Edit :name', ['name' => $user->name]) }}">{{ __('Edit') }}</a>
+                    @unless ($user->is(auth()->user()))
+                        <x-confirm-dialog id="delete-{{ $user->id }}" :action="route('users.destroy', $user)" method="DELETE" :trigger="__('Delete')" :confirm="__('Delete')" :title="__('Delete :name?', ['name' => $user->name])">
+                            {{ __('The domains added by this user are kept.') }}
+                        </x-confirm-dialog>
+                    @endunless
+                </div>
+            </div>
+        @empty
+            <x-empty-state icon="users-round" :title="__('No users found')">{{ __('Try another search.') }}</x-empty-state>
+        @endforelse
+        <x-pagination :items="$users" />
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+</x-app-layout>
