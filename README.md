@@ -1,66 +1,124 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Domain Manager
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel application that keeps track of internet domains: where each one is registered, when it expires and which ones need attention now.
 
-## About Laravel
+![Domain list with calculated status](docs/screenshots/domains.png)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| Overview | On a phone, in Portuguese |
+| --- | --- |
+| ![Overview with the next domains to expire](docs/screenshots/dashboard.png) | <img src="docs/screenshots/mobile.png" alt="Domain list on a phone" width="240"> |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## The problem
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Agencies and small companies register domains with several providers. A forgotten renewal takes a website and its email offline. This project gathers the dates in one place and warns before they arrive.
 
-## Learning Laravel
+## Features
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- Domains with company, expiration date and a status calculated from the date.
+- Overview with totals and the next domains to expire.
+- Search by domain or company, combined with a status filter.
+- Daily email to administrators 30, 7, 1 and 0 days before the expiration.
+- Registration of the companies where domains are hosted. A company in use cannot be deleted.
+- Two roles: operators manage domains and companies; administrators also manage users.
+- Interface in Portuguese and English, for desktop and phone.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Technology
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+PHP 8.3+, Laravel 12, Blade, Alpine.js, Tailwind CSS 3, Vite 7, SQLite or MySQL, PHPUnit, Pint, Docker and GitHub Actions.
 
-## Laravel Sponsors
+## Architecture
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```mermaid
+flowchart LR
+    Browser --> Routes["Routes<br/>auth, roles, locale"]
+    Routes --> Requests["Form requests<br/>validation"]
+    Requests --> Controllers
+    Controllers --> Models["Domain, Company, User"]
+    Models --> DB[(SQLite or MySQL)]
+    Scheduler["Scheduler<br/>domains:remind"] --> Models
+    Scheduler --> Mail
+```
 
-### Premium Partners
+- `Domain::currentStatus()` and the `withStatus` scope share one rule: the date decides, and only "pending" is stored by a person. The original `status` column remains filled, with its original values, for existing databases.
+- Form requests validate and normalise the input. A pasted `https://Example.com/page` is saved as `example.com`.
+- Controllers stay short and the reminder is an Artisan command, so both are covered by feature tests.
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+## Run locally
 
-## Contributing
+You need PHP 8.3 or newer, Composer and Node.js 22.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+composer install
+npm install && npm run build
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate --seed
+php artisan serve
+```
 
-## Code of Conduct
+Open <http://localhost:8000>. The seeder adds fictional domains and two accounts with the password `password`: `admin@example.com` and `operator@example.com`. Do not run it in production.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+To create a real administrator, or promote an existing user:
 
-## Security Vulnerabilities
+```bash
+php artisan app:create-admin you@example.com
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Run with Docker
 
-## License
+```bash
+SEED_DEMO_DATA=true docker compose up --build
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Open <http://localhost:8080>. Compose also starts the scheduler that sends the reminders. Data stays in the `app-data` volume.
+
+## Configuration
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DB_CONNECTION` and `DB_*` | Database | SQLite |
+| `ALLOW_REGISTRATION` | Lets visitors create their own account | `false` |
+| `REMINDER_DAYS` | Days before the expiration that trigger an email | `30,7,1,0` |
+| `MAIL_*` | Email server. The default only writes messages to the log | `log` |
+
+Without Docker, reminders need the Laravel scheduler in cron:
+
+```cron
+* * * * * cd /path/to/project && php artisan schedule:run
+```
+
+`php artisan domains:remind` sends the reminders of the day immediately.
+
+## Tests
+
+```bash
+php artisan test
+vendor/bin/pint --test
+```
+
+The tests use an in-memory database. GitHub Actions runs them on two PHP versions, builds the assets, audits the dependencies and starts the Docker image.
+
+## Security and privacy
+
+- Passwords are hashed, sessions change at login and end at logout, and login is limited to five failures per minute.
+- Every form has CSRF protection and server-side validation.
+- Public registration is off by default, because every account can see and edit all domains.
+- Nobody can remove the last administrator.
+- Demo data uses the reserved `.example` extension.
+
+## Known limitations
+
+- Expiration dates are typed by hand; the application does not query WHOIS or RDAP.
+- A reminder is not sent later if the scheduler was off on that day.
+- There is no password recovery page.
+
+## Roadmap
+
+- Fill the expiration date through RDAP.
+- Password recovery by email.
+- Import and export of domains in CSV.
+
+## Author
+
+[Brayan Wosch](https://github.com/Woschbrayan)

@@ -1,40 +1,33 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ asset('css/layouts/dashboard.css') }}">
-</head>
-<body>
-<form id="logout-form" action="/logout" method="POST" style="display: none;">
-    @csrf
-</form>
-    <nav class="navbar">
-        <div class="nav-container">
-            <a href="#" class="nav-brand">Gestão de Domínios</a>
-            <ul class="nav-menu">
-                <li><a href="#" onclick="loadPage('/home')"><i class="fas fa-home"></i> Home</a></li>
-                <li><a href="#" onclick="loadPage('/domains')"><i class="fas fa-globe"></i> Domínios</a></li>
-                <li><a href="#" onclick="loadPage('/domains/expired')"><i class="fas fa-exclamation-circle"></i> Vencidos</a></li>
-                <li><a href="#" onclick="loadPage('/domains/active')"><i class="fas fa-check-circle"></i> Ativos</a></li>
-                <li><a href="#" onclick="loadPage('/users')"><i class="fas fa-users"></i> Usuários</a></li>
-            </ul>
-            <a href="#" class="nav-logout" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-            <i class="fas fa-sign-out-alt"></i>
-            </a>
-        </div>
-    </nav>
+<x-app-layout :title="__('Overview')">
+    <dl class="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        @foreach (\App\Enums\DomainStatus::cases() as $status)
+            <div class="panel p-4 sm:p-6">
+                <dt class="text-sm text-stone-600">{{ $status->label() }}</dt>
+                <dd class="mt-1 text-3xl font-bold">
+                    <a class="hover:underline" href="{{ route('domains.index', ['status' => $status->value]) }}">{{ $counts[$status->value] }}</a>
+                </dd>
+            </div>
+        @endforeach
+    </dl>
 
-    <div class="container">
-        <iframe id="contentFrame" src="/home" class="content-frame"></iframe>
+    <h2 class="mb-3 text-lg font-semibold">{{ __('Next to expire') }}</h2>
+    <div class="panel">
+        @forelse ($expiring as $domain)
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 px-4 py-3 last:border-0 sm:px-6">
+                <div class="min-w-0">
+                    <a class="break-all font-semibold text-brand-800 underline" href="{{ route('domains.edit', $domain) }}">{{ $domain->name }}</a>
+                    <p class="text-sm text-stone-600">{{ $domain->company->name }}</p>
+                </div>
+                <p class="text-sm">
+                    {{ $domain->expiration_date->isoFormat('L') }} ·
+                    <strong>{{ $domain->daysLeft() === 0 ? __('today') : trans_choice(':count day|:count days', $domain->daysLeft()) }}</strong>
+                </p>
+            </div>
+        @empty
+            <x-empty-state icon="circle-check" :title="__('Nothing to renew')">
+                {{ __('No domain expires in the next :days days.', ['days' => config('domains.expiring_within_days')]) }}
+            </x-empty-state>
+        @endforelse
     </div>
-
-    <script>
-        function loadPage(url) {
-            document.getElementById('contentFrame').src = url;
-        }
-    </script>
-</body>
-</html>
+    <p class="mt-3 text-sm text-stone-600">{{ __('Active includes the domains that expire soon.') }}</p>
+</x-app-layout>
