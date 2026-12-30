@@ -1,71 +1,59 @@
 <?php
+
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Http\Requests\SaveUserRequest;
 use App\Models\User;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class UserController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-        $search = $request->input('search');
+        $search = $this->filter($request, 'search');
 
-        $users = User::when($search, function ($query, $search) {
-            return $query->where('name', 'like', "%{$search}%")
-                         ->orWhere('email', 'like', "%{$search}%");
-        })->paginate(10);
+        $users = User::query()
+            ->when($search, fn ($query) => $query->whereAny(['name', 'email'], 'like', "%{$search}%"))
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('users.index', compact('users'));
+        return view('users.index', compact('users', 'search'));
     }
 
-    public function create()
+    public function create(): View
     {
-        return view('users.create');
+        return view('users.create', ['user' => new User]);
     }
 
-    public function store(Request $request)
+    public function store(SaveUserRequest $request): RedirectResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users',
-            'password' => 'required|min:6',
-        ]);
+        $request->fillUser(new User)->save();
 
-        User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-        ]);
-
-        return redirect('/users')->with('success', 'Usuário cadastrado com sucesso!');
+        return to_route('users.index')->with('success', __('User saved.'));
     }
 
-    public function edit($id)
+    public function edit(User $user): View
     {
-        $user = User::findOrFail($id);
-        return view('users.edit', compact('user'));
+        return view('users.edit', ['user' => $user]);
     }
 
-    public function update(Request $request, $id)
+    public function update(SaveUserRequest $request, User $user): RedirectResponse
     {
-        $user = User::findOrFail($id);
+        $request->fillUser($user)->save();
 
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => "required|email|unique:users,email,{$user->id}",
-        ]);
-
-        $user->update($request->only('name', 'email'));
-
-        return redirect('/users')->with('success', 'Usuário atualizado com sucesso!');
+        return to_route('users.index')->with('success', __('User saved.'));
     }
 
-    public function destroy($id)
+    /** An administrator always remains, because nobody deletes their own account. */
+    public function destroy(Request $request, User $user): RedirectResponse
     {
-        $user = User::findOrFail($id);
+        abort_if($user->is($request->user()), 403);
+
         $user->delete();
 
-        return redirect('/users')->with('success', 'Usuário excluído com sucesso!');
+        return to_route('users.index')->with('success', __('User deleted.'));
     }
 }

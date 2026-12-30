@@ -1,140 +1,69 @@
 <?php
+
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Domain;
+use App\Enums\DomainStatus;
+use App\Http\Requests\SaveDomainRequest;
 use App\Models\Company;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Database\QueryException;
+use App\Models\Domain;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DomainController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-        $search = $request->input('search');
-    
-        $domains = Domain::with('company')
-            ->when($search, function ($query, $search) {
-                return $query->where('name', 'like', "%{$search}%")
-                             ->orWhereHas('company', function ($q) use ($search) {
-                                 $q->where('name', 'like', "%{$search}%");
-                             });
-            })
-            ->paginate(10);
-    
-        return view('domains.index', compact('domains'));
-    }
-
-    public function expired(Request $request)
-    {
-        $search = $request->input('search');
-    
-        $domains = Domain::with('company')
-            ->where('status', 'Expirado')
-            ->when($search, function ($query, $search) {
-                return $query->where('name', 'like', "%{$search}%")
-                             ->orWhereHas('company', function ($q) use ($search) {
-                                 $q->where('name', 'like', "%{$search}%");
-                             });
-            })
-            ->paginate(10);
-    
-        return view('domains.expired', compact('domains'));
-    }
-
-    public function active(Request $request)
-    {
-        $search = $request->input('search');
+        $status = DomainStatus::tryFrom($this->filter($request, 'status'));
+        $search = $this->filter($request, 'search');
 
         $domains = Domain::with('company')
-            ->where('status', 'Ativo')
-            ->when($search, function ($query, $search) {
-                return $query->where('name', 'like', "%{$search}%")
-                             ->orWhereHas('company', function ($q) use ($search) {
-                                 $q->where('name', 'like', "%{$search}%");
-                             });
-            })
-            ->paginate(10);
+            ->search($search)
+            ->when($status, fn ($query) => $query->withStatus($status))
+            ->orderBy('expiration_date')
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString();
 
-        return view('domains.active', compact('domains'));
+        return view('domains.index', compact('domains', 'status', 'search'));
     }
 
-    public function create()
+    public function create(): View
     {
-        $companies = Company::all();
-        return view('domains.create', compact('companies'));
+        return view('domains.create', ['domain' => new Domain, 'companies' => $this->companies()]);
     }
 
-    public function store(Request $request)
+    public function store(SaveDomainRequest $request): RedirectResponse
     {
-        $request->validate([
-            'name' => 'required|unique:domains',
-            'company_id' => 'required',
-            'status' => 'required',
-            'expiration_date' => 'required|date',
-        ], [
-            'name.unique' => 'Erro ao cadastrar o domínio. Verifique se ele já não está cadastrado.',
-        ]);
-        
-    
-        try {
-            Domain::create([
-                'user_id' => Auth::id(),
-                'company_id' => $request->company_id,
-                'name' => $request->name,
-                'status' => $request->status,
-                'expiration_date' => $request->expiration_date,
-            ]);
-    
-            return redirect('/domains')->with('success', 'Domínio cadastrado com sucesso!');
-        } catch (QueryException $e) {
-            return redirect()->back()
-                             ->withInput()
-                             ->withErrors(['error' => 'Erro ao cadastrar o domínio. Verifique se ele já não está cadastrado.']);
-        }
-    }
-    
+        $domain = $request->fillDomain(new Domain);
+        $domain->user()->associate($request->user());
+        $domain->save();
 
-    public function edit($id)
-    {
-        $domain = Domain::findOrFail($id);
-        $companies = Company::all();
-        return view('domains.edit', compact('domain', 'companies'));
+        return to_route('domains.index')->with('success', __('Domain saved.'));
     }
 
-    public function update(Request $request, $id)
+    public function edit(Domain $domain): View
     {
-        $domain = Domain::findOrFail($id);
-    
-        $request->validate([
-            'name' => 'required|unique:domains,name,'.$domain->id,
-            'company_id' => 'required',
-            'status' => 'required',
-            // 'expiration_date' => 'required|date',
-        ], [
-            'name.unique' => 'Erro ao atualizar o domínio. Verifique se o nome já está em uso.',
-        ]);
-    
-        try {
-            $domain->update($request->all());
-            return redirect('/domains')->with('success', 'Domínio atualizado com sucesso!');
-        } catch (QueryException $e) {
-            return redirect()->back()
-                             ->withInput()
-                             ->withErrors(['error' => 'Erro ao atualizar o domínio. Verifique os dados e tente novamente.']);
-        }
+        return view('domains.edit', ['domain' => $domain, 'companies' => $this->companies()]);
     }
-    
 
-    public function destroy($id)
+    public function update(SaveDomainRequest $request, Domain $domain): RedirectResponse
     {
-        try {
-            $domain = Domain::findOrFail($id);
-            $domain->delete();
+        $request->fillDomain($domain)->save();
 
-            return redirect('/domains')->with('success', 'Domínio excluído com sucesso!');
-        } catch (QueryException $e) {
-            return redirect()->back()->withErrors('Erro ao excluir o domínio. Pode haver dependências atreladas.');
-        }
+        return to_route('domains.index')->with('success', __('Domain saved.'));
+    }
+
+    public function destroy(Domain $domain): RedirectResponse
+    {
+        $domain->delete();
+
+        return to_route('domains.index')->with('success', __('Domain deleted.'));
+    }
+
+    /** @return array<int, string> */
+    private function companies(): array
+    {
+        return Company::query()->orderBy('name')->pluck('name', 'id')->all();
     }
 }
